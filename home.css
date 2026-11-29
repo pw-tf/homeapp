@@ -227,6 +227,11 @@ body::before {
 
 /* ----- search ----------------------------------------------------------- */
 .search {
+  /* its blur makes it a stacking context, which would trap the engine menu
+     under the link cards (later in the page, with blurs of their own); lift
+     the whole box above them */
+  position: relative;
+  z-index: 20;
   margin-top: 30px;
   max-width: 640px;
   width: 100%;
