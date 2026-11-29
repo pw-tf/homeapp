@@ -1389,7 +1389,10 @@ body::before {
   .masthead > .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .weather-label { display: none; }
 
-  .hero { padding: clamp(20px, 5vh, 44px) 0 36px; }
+  /* packed from the top: the hero no longer stretches to fill the screen
+     (that space was the notes' before they became a popup) */
+  .layout { flex: none; }
+  .hero { flex: none; justify-content: flex-start; padding: 22px 0 26px; }
 
   /* the clock and a small radar share a row under the greeting */
   .clock-row { display: flex; align-items: center; gap: 14px; }
