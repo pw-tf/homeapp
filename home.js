@@ -1987,6 +1987,32 @@
     if (on) $(".app").append(h("div", { class: "radar-scrim", "aria-hidden": "true", onclick: () => zoomRadar(false) }));
   }
 
+  /* ----- self-update ----------------------------------------------------- */
+  // GitHub Pages lets browsers reuse files for 10 minutes, and Vivaldi can
+  // restore a tab from memory without asking at all. So the page checks the
+  // live Home.html (past every cache) for its app-version, and on a newer
+  // release reloads itself at a fresh URL. home.css / home.js carry the
+  // version in their URLs, so the reload can't pick up stale copies.
+  const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || "";
+  let lastUpdateCheck = 0;
+  async function checkForUpdate() {
+    if (!APP_VERSION || !/^https?:$/.test(location.protocol)) return;
+    lastUpdateCheck = Date.now();
+    try {
+      const r = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return;
+      const live = (/<meta name="app-version" content="([^"]+)"/.exec(await r.text()) || [])[1];
+      if (!live || live === APP_VERSION) return;
+      // never mid-task: typing notes, a dialog open
+      if (notesOpen() || document.activeElement === notesEd || $("#overlay")) return;
+      // once per release, so a slow CDN can't cause a reload loop
+      try { if (sessionStorage.getItem("nt_reloaded_for") === live) return; sessionStorage.setItem("nt_reloaded_for", live); } catch (e) { return; }
+      flushNotes();
+      await pushSync(true);
+      location.replace(location.pathname + "?v=" + encodeURIComponent(live));
+    } catch (e) {}
+  }
+
   /* ----- inline SVG glyphs (simple geometric) --------------------------- */
   const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
   const XICON  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
@@ -2021,6 +2047,8 @@
 
   /* ----- init ----------------------------------------------------------- */
   function init() {
+    // a self-update arrives as ?v=…; tidy it out of the address bar
+    if (new URLSearchParams(location.search).has("v")) history.replaceState(null, "", location.pathname + location.hash);
     readSyncHash();
     load();
     startSync();
@@ -2042,6 +2070,11 @@
     // a tab left open keeps up with the weather (served from the 30-min cache
     // until it goes stale)
     setInterval(() => renderWeather(), 10 * 60 * 1000);
+
+    // look for a newer release shortly after load, and on coming back to a
+    // tab (at most once a minute)
+    setTimeout(checkForUpdate, 1500);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastUpdateCheck > 60 * 1000) checkForUpdate(); });
 
     // search submit
     $("#search-form").addEventListener("submit", (e) => {

@@ -393,6 +393,21 @@ only swaps it in `onload` when `naturalWidth > 1`. Resolution order:
 - `nt_sync` → `{ db, token, profile }`: the Turso connection (Settings → Cloud sync)
 - `nt_stamps` → `{ key: ms }`: when each synced key was last saved here
 
+### Releases and updates
+GitHub Pages lets browsers reuse files for 10 minutes (`max-age=600`), and
+Vivaldi can restore a tab from memory without asking at all. So:
+- `Home.html` carries `<meta name="app-version">`, and loads `home.css` /
+  `home.js` with the same `?v=` in their URLs. **Bump all three with every
+  change** (e.g. `2026.11.29.1` → `2026.11.29.2`).
+- About 1.5 s after load, and on returning to a tab (at most once a minute),
+  `checkForUpdate()` fetches the live `Home.html` past every cache
+  (`cache: "no-store"`). If its version differs, the page saves notes, pushes
+  any pending sync, and reloads at `Home.html?v=<new>`: a URL no cache holds,
+  so the new HTML, CSS and JS all arrive. `init()` then tidies `?v=` out of
+  the address bar. It never reloads while the notes popup is open, the notes
+  have focus or a dialog is open, and only once per version per tab session
+  (`sessionStorage`), so a slow CDN can't cause a loop.
+
 ### Cloud sync (Turso)
 Browsers can wipe `localStorage` (Vivaldi does), so `nt_config`, `nt_links`,
 `nt_recent`, `nt_place` and `nt_notes` are also kept in a Turso (hosted SQLite)
