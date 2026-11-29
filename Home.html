@@ -19,6 +19,8 @@
       <span class="label" id="date">—</span>
       <div class="right">
         <div class="weather" id="weather"></div>
+        <!-- phones: notes open as a popup from here (home.js) -->
+        <button class="icon-btn notes-btn" id="notes-btn" type="button" title="Notes" aria-label="Notes" aria-controls="notes" aria-expanded="false"></button>
         <button class="icon-btn" id="settings-btn" type="button" title="Settings" aria-label="Settings"></button>
       </div>
     </header>
@@ -117,10 +119,11 @@
         </section>
 
         <!-- notes -->
-        <aside class="notes" aria-label="Notes">
+        <aside class="notes" id="notes" aria-label="Notes">
           <div class="notes-head">
             <span class="label">Notes</span>
             <span class="notes-meta" id="notes-meta" aria-live="polite"></span>
+            <button class="icon-btn notes-close" id="notes-close" type="button" title="Close notes" aria-label="Close notes"></button>
           </div>
           <div class="notes-toolbar" id="notes-toolbar" role="toolbar" aria-label="Formatting" aria-controls="notes-editor"></div>
           <div class="notes-editor" id="notes-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Notes" spellcheck="true" data-placeholder="Jot something down…"></div>
