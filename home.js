@@ -50,7 +50,7 @@
   let links = [];
   let recent = [];
 
-  const LS = { config: "nt_config", links: "nt_links", recent: "nt_recent", weather: "nt_weather", place: "nt_place", notes: "nt_notes", palette: "nt_palette" };
+  const LS = { config: "nt_config", links: "nt_links", recent: "nt_recent", weather: "nt_weather", place: "nt_place", notes: "nt_notes", palette: "nt_palette", sync: "nt_sync", stamps: "nt_stamps" };
 
   function load() {
     try { const c = JSON.parse(localStorage.getItem(LS.config)); if (c) config = Object.assign(structuredClone(DEFAULT_CONFIG), c, { bg: Object.assign({}, DEFAULT_CONFIG.bg, c.bg), weather: Object.assign({}, DEFAULT_CONFIG.weather, c.weather) }); } catch (e) {}
@@ -59,9 +59,175 @@
     links.forEach((x) => { if (x && x.type === "folder" && !Array.isArray(x.children)) x.children = []; });
     try { const r = JSON.parse(localStorage.getItem(LS.recent)); recent = Array.isArray(r) ? r : []; } catch (e) { recent = []; }
   }
-  const saveConfig = () => localStorage.setItem(LS.config, JSON.stringify(config));
-  const saveLinks  = () => localStorage.setItem(LS.links, JSON.stringify(links));
-  const saveRecent = () => localStorage.setItem(LS.recent, JSON.stringify(recent));
+  const saveConfig = () => store(LS.config, JSON.stringify(config));
+  const saveLinks  = () => store(LS.links, JSON.stringify(links));
+  const saveRecent = () => store(LS.recent, JSON.stringify(recent));
+
+  // every save of something worth keeping goes through here: localStorage is
+  // the instant copy, and the cloud copy follows (see "cloud sync" below)
+  function store(key, value) {
+    if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+    touchSynced(key);
+  }
+
+  /* ----- cloud sync (Turso) --------------------------------------------- */
+  // Browsers (Vivaldi especially) can wipe localStorage, so the permanent copy
+  // lives in a Turso (hosted SQLite) database: one row per profile per key.
+  // Each browser picks its own profile, so each keeps its own set.
+  //
+  // Every local save stamps its key with the time; the newer side wins. A
+  // wiped browser has no stamps, so everything comes back from the cloud. The
+  // connection (database URL, token, profile) is kept in localStorage too, and
+  // can also arrive in the start-page link's #fragment, which browsers never
+  // send to the server, so a wiped browser reconnects by itself.
+  const SYNCED = [LS.config, LS.links, LS.recent, LS.place, LS.notes];
+  const SQL_TABLE = "CREATE TABLE IF NOT EXISTS kv (profile TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated INTEGER NOT NULL, PRIMARY KEY (profile, key))";
+  const SQL_UPSERT = "INSERT INTO kv (profile, key, value, updated) VALUES (?, ?, ?, ?) ON CONFLICT (profile, key) DO UPDATE SET value = excluded.value, updated = excluded.updated WHERE excluded.updated >= kv.updated";
+  const SQL_PULL = "SELECT key, value, updated FROM kv WHERE profile = ?";
+
+  let sync = readJSON(LS.sync) || { db: "", token: "", profile: "" };
+  let stamps = readJSON(LS.stamps) || {};
+  const dirty = new Set();
+  let pushTimer = null, lastPull = 0;
+  let syncState = { status: "off", at: 0, error: "" }; // off | syncing | ok | error
+  let onSyncState = null;                              // the Settings status line, while open
+  let cloudReady = Promise.resolve();                  // settles after the first pull attempt
+
+  function readJSON(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+  const syncOn = () => !!(sync.db && sync.token);
+  const saveStamps = () => { try { localStorage.setItem(LS.stamps, JSON.stringify(stamps)); } catch (e) {} };
+
+  function setSync(next) {
+    next = { db: (next.db || "").trim(), token: (next.token || "").trim(), profile: (next.profile || "").trim() || "default" };
+    // a different database or profile: forget the stamps so its copy wins
+    if (next.db !== sync.db || next.profile !== sync.profile) { stamps = {}; saveStamps(); }
+    sync = next;
+    try { localStorage.setItem(LS.sync, JSON.stringify(sync)); } catch (e) {}
+  }
+
+  // #db=…&token=…&profile=… on the start-page link; taken out of the address
+  // bar straight away so the token isn't left on show
+  function readSyncHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (!p.get("db") || !p.get("token")) return;
+    setSync({ db: p.get("db"), token: p.get("token"), profile: p.get("profile") });
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  function startPageLink() {
+    const p = new URLSearchParams({ db: sync.db, token: sync.token, profile: sync.profile });
+    return location.origin + location.pathname + "#" + p;
+  }
+
+  function setSyncState(status, error = "") {
+    syncState = { status, error, at: status === "ok" ? Date.now() : syncState.at };
+    if (onSyncState) onSyncState();
+  }
+
+  function touchSynced(key) {
+    if (!SYNCED.includes(key)) return;
+    stamps[key] = Date.now();
+    saveStamps();
+    if (!syncOn()) return;
+    dirty.add(key);
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushSync, 1500);
+  }
+
+  // Turso's HTTP API: a pipeline of statements, run in order
+  async function turso(stmts, keepalive) {
+    let base = sync.db.replace(/^libsql:\/\//i, "https://").replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(base)) base = "https://" + base;
+    const arg = (v) => v == null ? { type: "null" } : typeof v === "number" ? { type: "integer", value: String(v) } : { type: "text", value: String(v) };
+    const body = JSON.stringify({ requests: [...stmts.map(([sql, args = []]) => ({ type: "execute", stmt: { sql, args: args.map(arg) } })), { type: "close" }] });
+    const r = await fetch(base + "/v2/pipeline", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + sync.token, "Content-Type": "application/json" },
+      body,
+      keepalive: !!keepalive && body.length < 60000, // keepalive bodies are capped at 64 KB
+    });
+    if (r.status === 401 || r.status === 403) throw new Error("The token was refused");
+    if (!r.ok) throw new Error(`The database answered ${r.status}`);
+    const out = await r.json();
+    return out.results.slice(0, stmts.length).map((x) => {
+      if (x.type !== "ok") throw new Error((x.error && x.error.message) || "A query failed");
+      return x.response.result;
+    });
+  }
+
+  async function pushSync(keepalive) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    if (!syncOn() || !dirty.size) return;
+    const keys = [...dirty];
+    dirty.clear();
+    try {
+      await turso([[SQL_TABLE], ...keys.map((k) => [SQL_UPSERT, [sync.profile, k, localStorage.getItem(k), stamps[k] || Date.now()]])], keepalive);
+      setSyncState("ok");
+    } catch (e) {
+      keys.forEach((k) => dirty.add(k)); // try again on the next save or pull
+      setSyncState("error", e.message);
+    }
+  }
+
+  async function pullSync() {
+    if (!syncOn()) return;
+    lastPull = Date.now();
+    setSyncState("syncing");
+    try {
+      const [, res] = await turso([[SQL_TABLE], [SQL_PULL, [sync.profile]]]);
+      const remote = {};
+      res.rows.forEach(([k, v, u]) => { remote[k.value] = { value: v.type === "null" ? null : v.value, updated: Number(u.value) }; });
+      const changed = [];
+      SYNCED.forEach((key) => {
+        const r = remote[key], mine = stamps[key] || 0;
+        if (r && r.updated > mine) {
+          // never swap the notes out from under someone typing in them
+          if (key === LS.notes && notesEd && (document.activeElement === notesEd || notesSaveTimer)) return;
+          if (r.value == null) localStorage.removeItem(key); else localStorage.setItem(key, r.value);
+          stamps[key] = r.updated;
+          changed.push(key);
+        } else if (r ? mine > r.updated : localStorage.getItem(key) != null) {
+          dirty.add(key); // ours is newer, or the cloud hasn't got it yet
+        }
+      });
+      saveStamps();
+      if (changed.length) applyPulled(changed);
+      if (dirty.size) await pushSync(); else setSyncState("ok");
+    } catch (e) {
+      setSyncState("error", e.message);
+    }
+  }
+
+  function applyPulled(changed) {
+    load();
+    if (changed.includes(LS.notes) && notesEd) setNotesHTML(localStorage.getItem(LS.notes));
+    if (changed.includes(LS.place)) { localStorage.removeItem(LS.weather); weatherNow = null; }
+    renderAll();
+  }
+
+  function startSync() {
+    // ask the browser to treat this site's storage as worth keeping
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    // the weather waits for the first pull (up to 4s), so a wiped browser
+    // doesn't ask for a location the cloud already has
+    if (syncOn()) cloudReady = Promise.race([pullSync(), new Promise((r) => setTimeout(r, 4000))]);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) pushSync(true);
+      else if (Date.now() - lastPull > 60 * 1000 && !dirty.size) pullSync(); // back to a tab left open
+    });
+    window.addEventListener("pagehide", () => pushSync(true));
+    // the start-page link opened in a tab already showing the page
+    window.addEventListener("hashchange", () => { const was = startPageLink(); readSyncHash(); if (syncOn() && startPageLink() !== was) pullSync(); });
+  }
+
+  function syncStatusText() {
+    if (!syncOn()) return "Not connected. Everything stays in this browser only.";
+    if (syncState.status === "syncing") return "Syncing…";
+    if (syncState.status === "error") return "Couldn't sync: " + syncState.error + ".";
+    if (syncState.status === "ok") { const d = new Date(syncState.at); return `Synced at ${pad(d.getHours())}:${pad(d.getMinutes())}.`; }
+    return "Connected.";
+  }
 
   /* ----- tiny DOM helpers ---------------------------------------------- */
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -1244,6 +1410,38 @@
     const rToggle = h("button", { type: "button", class: "toggle" + (config.showRecent ? " on" : ""), role: "switch", "aria-checked": String(config.showRecent), onclick: () => { config.showRecent = !config.showRecent; rToggle.classList.toggle("on", config.showRecent); saveConfig(); renderRecent(); } });
     sheet.append(h("div", { class: "field" }, h("div", { class: "row" }, h("label", { style: { margin: "0" } }, "Show recent links"), rToggle)));
 
+    sheet.append(h("div", { class: "section-divider" }));
+
+    // cloud sync: where the permanent copy lives (see "cloud sync" above)
+    const dbIn = h("input", { type: "text", value: sync.db, placeholder: "libsql://homeapp-you.turso.io", "aria-label": "Database URL", autocomplete: "off", spellcheck: "false" });
+    const tokenIn = h("input", { type: "password", value: sync.token, placeholder: "Database token", "aria-label": "Database token", autocomplete: "off" });
+    const profileIn = h("input", { type: "text", value: sync.profile, placeholder: "e.g. vivaldi-phone", "aria-label": "Profile", autocomplete: "off", spellcheck: "false" });
+    const syncStatus = h("p", { class: "hint sync-status" });
+    const syncBtns = h("div", { class: "sync-actions" });
+    function renderSync() {
+      syncStatus.textContent = syncStatusText();
+      syncStatus.classList.toggle("is-error", syncState.status === "error");
+      syncBtns.innerHTML = "";
+      syncBtns.append(h("button", { class: "btn btn-ghost", type: "button", onclick: () => {
+        setSync({ db: dbIn.value, token: tokenIn.value, profile: profileIn.value });
+        profileIn.value = sync.profile;
+        renderSync();
+        if (syncOn()) pullSync();
+      } }, syncOn() ? "Save & sync now" : "Connect"));
+      if (syncOn()) syncBtns.append(h("button", { class: "btn btn-ghost", type: "button", onclick: async () => {
+        const link = startPageLink();
+        try { await navigator.clipboard.writeText(link); syncStatus.textContent = "Start-page link copied. Set it as this browser's home or start page."; }
+        catch (e) { prompt("Copy this link and set it as this browser's home or start page:", link); }
+      } }, "Copy start-page link"));
+    }
+    onSyncState = function live() { if (syncStatus.isConnected) renderSync(); else if (onSyncState === live) onSyncState = null; };
+    sheet.append(h("div", { class: "field" }, h("label", {}, "Cloud sync"),
+      h("p", { class: "hint", style: { marginTop: "0" } }, "Keeps your links, settings, notes and location in your Turso database, so they come back if the browser clears its data. Each browser uses its own profile."),
+      h("div", { class: "sync-fields" }, dbIn, tokenIn, profileIn),
+      syncStatus, syncBtns,
+      h("p", { class: "hint" }, "The start-page link carries these details after the #, which is never sent to the website, so a browser that has been wiped reconnects by itself. Treat it like a password.")));
+    renderSync();
+
     sheet.append(h("div", { class: "actions" },
       h("button", { class: "btn btn-danger spacer", type: "button", onclick: resetAll }, "Reset everything"),
       h("button", { class: "btn btn-primary", type: "button", onclick: closeModal }, "Done")));
@@ -1258,7 +1456,7 @@
     recent = [];
     saveConfig(); saveLinks(); saveRecent();
     localStorage.removeItem(LS.weather);
-    localStorage.removeItem(LS.place);
+    store(LS.place, null);
     weatherNow = null;
     closeModal(); renderAll();
   }
@@ -1453,7 +1651,7 @@
     notesSaveTimer = null;
     const html = notesEd.classList.contains("is-empty") ? "" : notesEd.innerHTML;
     let msg = "Saved";
-    try { localStorage.setItem(LS.notes, html); } catch (e) { msg = "Not saved"; }
+    try { store(LS.notes, html); } catch (e) { msg = "Not saved"; }
     renderNotesMeta(msg);
     clearTimeout(notesMetaTimer);
     notesMetaTimer = setTimeout(() => { notesMetaTimer = null; renderNotesMeta(); }, 1400);
@@ -1507,7 +1705,7 @@
   // location once rather than on every new tab; `asked` records that it has
   // been, whatever came of it (some browsers allow it and still can't say).
   function loadPlace() { try { return JSON.parse(localStorage.getItem(LS.place)) || {}; } catch (e) { return {}; } }
-  function savePlace(place) { localStorage.setItem(LS.place, JSON.stringify(place)); localStorage.removeItem(LS.weather); return place; }
+  function savePlace(place) { store(LS.place, JSON.stringify(place)); localStorage.removeItem(LS.weather); return place; }
 
   // the device's own position, or null if the browser can't or won't give it
   const devicePlace = () => new Promise((done) => {
@@ -1522,6 +1720,7 @@
   async function fetchWeather() {
     const el = $("#weather");
     if (!weatherWanted()) { el.classList.add("hidden"); return; }
+    await cloudReady; // a synced location may be on its way
     let place = loadPlace();
     // A device location is refreshed whenever the browser will give it without
     // asking, and asked for outright only the first time. A chosen town stays.
@@ -1762,7 +1961,9 @@
 
   /* ----- init ----------------------------------------------------------- */
   function init() {
+    readSyncHash();
     load();
+    startSync();
 
     // static glyphs
     $("#mag").innerHTML = MAG;
