@@ -51,7 +51,7 @@ Link, Settings). The page is a single full-viewport column.
   2026`), weather shows glyph + temperature only, links become an even
   two-up grid with clipped names (a folder's count is hidden, and any hover
   edit/remove buttons float over the card's end, so the name gets the whole
-  row), the radar goes full width and modals become
+  row), the radar moves up beside the clock (see below) and modals become
   bottom sheets. The wallpaper paints on a fixed `body::before` layer
   (`--bg-image`) so it stays put while the stacked page scrolls.
   - **Touch screens** (`hover: none`): no hover edit/remove buttons and no
@@ -206,6 +206,12 @@ Link, Settings). The page is a single full-viewport column.
     Frames play at 333ms each with a 1.8s hold on the newest.
   - All of it is set in the `RADAR` constant in `home.js` (radar id, host,
     frame count, timings). Shows "Radar unavailable" if nothing loads.
+  - **Phones (≤640px):** `placeRadar()` moves the card (not a copy) into
+    `#clock-row` beside the clock, under the greeting: a square filling the
+    row's free width (max 220px) that shows only the scan time. A tap
+    enlarges it, centred over a dimmed page with all its controls; a tap on
+    it, the scrim or Esc closes it. Wider screens move it back to the top of
+    the right-hand column.
   - The map is square but capped at `45vh` tall (layers letterbox) so the notes
     keep at least 220px on short screens.
 

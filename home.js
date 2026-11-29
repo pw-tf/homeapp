@@ -1910,7 +1910,12 @@
     $("#radar-places").src = radarLayerUrl("locations");
     $("#radar-play").addEventListener("click", (e) => { e.stopPropagation(); setRadarPlaying(!radarPlaying); });
     $("#radar-src").addEventListener("click", (e) => e.stopPropagation());
-    $("#radar-view").addEventListener("click", () => setRadarPlaying(!radarPlaying));
+    // phones: a tap on the small radar beside the clock enlarges it, and a tap
+    // on the enlarged one closes it; elsewhere a tap pauses / plays
+    $("#radar-view").addEventListener("click", () => { if (NARROW.matches) zoomRadar(!radarZoomed()); else setRadarPlaying(!radarPlaying); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && radarZoomed()) zoomRadar(false); });
+    placeRadar();
+    NARROW.addEventListener("change", placeRadar);
     setRadarPlaying(true);
 
     refreshRadar();
@@ -1926,6 +1931,32 @@
     setInterval(check, RADAR.checkMs);
     document.addEventListener("visibilitychange", () => { check(); radarTick(); });
     window.addEventListener("online", refreshRadar);
+  }
+
+  // Phones: the radar sits small beside the clock; elsewhere it heads the
+  // right-hand column (above the notes, or below the links when the layout
+  // stacks). The element moves rather than being copied, so its loop, frames
+  // and filters carry on untouched.
+  function placeRadar() {
+    const radar = $("#radar");
+    zoomRadar(false);
+    if (NARROW.matches) $("#clock-row").append(radar);
+    else $(".side-col").prepend(radar);
+  }
+
+  const radarZoomed = () => $("#radar").classList.contains("zoomed");
+  function zoomRadar(on) {
+    const radar = $("#radar");
+    if (on === radarZoomed()) return;
+    // hold the row's height while the radar is lifted out of it, so the page
+    // behind doesn't jump
+    const row = $("#clock-row");
+    row.style.minHeight = on ? row.offsetHeight + "px" : "";
+    radar.classList.toggle("zoomed", on);
+    const scrim = $(".radar-scrim");
+    if (scrim) scrim.remove();
+    // the scrim lives in .app with the radar, so it stacks just under it
+    if (on) $(".app").append(h("div", { class: "radar-scrim", "aria-hidden": "true", onclick: () => zoomRadar(false) }));
   }
 
   /* ----- inline SVG glyphs (simple geometric) --------------------------- */

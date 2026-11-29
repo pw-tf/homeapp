@@ -1387,8 +1387,39 @@ body::before {
   .masthead > .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .weather-label { display: none; }
 
-  .hero { padding: clamp(32px, 9vh, 72px) 0 36px; }
-  .clock { font-size: clamp(64px, 24vw, 120px); }
+  .hero { padding: clamp(20px, 5vh, 44px) 0 36px; }
+
+  /* the clock and a small radar share a row under the greeting */
+  .clock-row { display: flex; align-items: center; gap: 14px; }
+  .clock { flex: none; font-size: clamp(64px, 27vw, 128px); }
+  .clock-row .radar { flex: 1 1 0; min-width: 0; max-width: 220px; width: auto; margin-left: auto; border-radius: 14px; }
+  /* small: just the scan time; tap to enlarge (home.js) */
+  .clock-row .radar:not(.zoomed) :is(.radar-hover, .radar-ticks) { display: none; }
+  .clock-row .radar:not(.zoomed) .radar-tr { top: 6px; right: 6px; }
+  .clock-row .radar:not(.zoomed) .radar-time { font-size: 10px; padding: 3px 6px; border-radius: 6px; }
+  .clock-row .radar:not(.zoomed) .radar-status { font-size: 9px; letter-spacing: 0.08em; padding: 5px 9px; }
+  .clock-row .radar:not(.zoomed) .radar-status.corner { top: 6px; left: 6px; }
+
+  /* enlarged: centred over a dimmed page with all its controls */
+  .clock-row .radar.zoomed {
+    position: fixed;
+    z-index: 61;
+    left: 50%;
+    top: 50%;
+    width: min(calc(100vw - 32px), 70vh, 460px);
+    max-width: none;
+    margin: 0;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+    animation: radar-zoom 0.18s ease;
+  }
+  .radar-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(12, 12, 14, 0.45);
+    animation: radar-scrim 0.18s ease;
+  }
   .search { margin-top: 24px; padding: 4px 4px 4px 14px; gap: 8px; }
   .engine-btn { padding: 11px 10px; }
   .recent { margin-top: 18px; gap: 8px 14px; }
@@ -1428,7 +1459,6 @@ body::before {
   .bubble-title { font-size: 23px; }
 
   .side-col { gap: 14px; margin-bottom: 24px; }
-  .radar { width: 100%; }
   .notes { height: min(440px, 65vh); }
 
   /* modals become bottom sheets */
@@ -1469,6 +1499,9 @@ body::before {
   .toggle::after { width: 24px; height: 24px; }
   .toggle.on::after { transform: translateX(20px); }
 }
+
+@keyframes radar-zoom { from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); } }
+@keyframes radar-scrim { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
