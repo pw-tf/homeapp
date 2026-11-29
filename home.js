@@ -1659,6 +1659,34 @@
 
   function flushNotes() { if (notesSaveTimer) saveNotes(); }
 
+  // Phones: the notes leave the page and open as a popup from the masthead.
+  // Only the × or a tap on the dimmed page outside closes it: typing, Enter,
+  // taps and text selection inside never do. A tap counts as outside only if
+  // it also began there, so a selection dragged past the popup's edge doesn't.
+  const notesOpen = () => $("#notes").classList.contains("open");
+  function openNotes() {
+    if (notesOpen()) return;
+    $("#notes").classList.add("open");
+    $("#notes-btn").setAttribute("aria-expanded", "true");
+    document.documentElement.classList.add("notes-popup");
+    let downOutside = false;
+    $(".app").append(h("div", {
+      class: "notes-scrim", "aria-hidden": "true",
+      onpointerdown: (e) => { downOutside = e.target.classList.contains("notes-scrim"); },
+      onclick: (e) => { if (downOutside && e.target.classList.contains("notes-scrim")) closeNotes(); downOutside = false; },
+    }));
+  }
+  function closeNotes() {
+    if (!notesOpen()) return;
+    flushNotes();
+    if (document.activeElement === notesEd) notesEd.blur();
+    $("#notes").classList.remove("open");
+    $("#notes-btn").setAttribute("aria-expanded", "false");
+    document.documentElement.classList.remove("notes-popup");
+    const scrim = $(".notes-scrim");
+    if (scrim) scrim.remove();
+  }
+
   /* ----- weather (open-meteo + geolocation, graceful) ------------------- */
   function weatherGlyph(code) {
     // grouped WMO codes → simple sun/cloud/rain/snow glyph + label
@@ -1910,7 +1938,12 @@
     $("#radar-places").src = radarLayerUrl("locations");
     $("#radar-play").addEventListener("click", (e) => { e.stopPropagation(); setRadarPlaying(!radarPlaying); });
     $("#radar-src").addEventListener("click", (e) => e.stopPropagation());
-    $("#radar-view").addEventListener("click", () => setRadarPlaying(!radarPlaying));
+    // phones: a tap on the small radar beside the clock enlarges it, and a tap
+    // on the enlarged one closes it; elsewhere a tap pauses / plays
+    $("#radar-view").addEventListener("click", () => { if (NARROW.matches) zoomRadar(!radarZoomed()); else setRadarPlaying(!radarPlaying); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && radarZoomed()) zoomRadar(false); });
+    placeRadar();
+    NARROW.addEventListener("change", placeRadar);
     setRadarPlaying(true);
 
     refreshRadar();
@@ -1928,11 +1961,38 @@
     window.addEventListener("online", refreshRadar);
   }
 
+  // Phones: the radar sits small beside the clock; elsewhere it heads the
+  // right-hand column (above the notes, or below the links when the layout
+  // stacks). The element moves rather than being copied, so its loop, frames
+  // and filters carry on untouched.
+  function placeRadar() {
+    const radar = $("#radar");
+    zoomRadar(false);
+    if (NARROW.matches) $("#clock-row").append(radar);
+    else $(".side-col").prepend(radar);
+  }
+
+  const radarZoomed = () => $("#radar").classList.contains("zoomed");
+  function zoomRadar(on) {
+    const radar = $("#radar");
+    if (on === radarZoomed()) return;
+    // hold the row's height while the radar is lifted out of it, so the page
+    // behind doesn't jump
+    const row = $("#clock-row");
+    row.style.minHeight = on ? row.offsetHeight + "px" : "";
+    radar.classList.toggle("zoomed", on);
+    const scrim = $(".radar-scrim");
+    if (scrim) scrim.remove();
+    // the scrim lives in .app with the radar, so it stacks just under it
+    if (on) $(".app").append(h("div", { class: "radar-scrim", "aria-hidden": "true", onclick: () => zoomRadar(false) }));
+  }
+
   /* ----- inline SVG glyphs (simple geometric) --------------------------- */
   const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
   const XICON  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
   const PLUS   = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
   const GEAR   = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
+  const NOTEPAD = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3h-8A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-12Z"/><path d="M14 3v5h5"/><line x1="8.5" y1="13" x2="15.5" y2="13"/><line x1="8.5" y1="17" x2="13" y2="17"/></svg>`;
   const MAG    = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>`;
   const CHEV   = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.7"><polyline points="6 9 12 15 18 9"/></svg>`;
   const FOLDER = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z"/></svg>`;
@@ -1969,6 +2029,8 @@
     $("#mag").innerHTML = MAG;
     $("#engine-chev").innerHTML = CHEV;
     $("#settings-btn").innerHTML = GEAR;
+    $("#notes-btn").innerHTML = NOTEPAD;
+    $("#notes-close").innerHTML = XICON;
 
     renderAll();
     initDither();
@@ -1998,6 +2060,9 @@
 
     // buttons
     $("#settings-btn").addEventListener("click", openSettingsModal);
+    $("#notes-btn").addEventListener("click", openNotes);
+    $("#notes-close").addEventListener("click", closeNotes);
+    NARROW.addEventListener("change", () => { if (!NARROW.matches) closeNotes(); }); // wider screens show the panel
 
     // folders: drops on the row's empty space; the bubble closes on a click
     // anywhere off it (capture phase, and click rather than pointerdown so a

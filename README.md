@@ -51,7 +51,8 @@ Link, Settings). The page is a single full-viewport column.
   2026`), weather shows glyph + temperature only, links become an even
   two-up grid with clipped names (a folder's count is hidden, and any hover
   edit/remove buttons float over the card's end, so the name gets the whole
-  row), the radar goes full width and modals become
+  row), the radar moves up beside the clock (see below), the notes leave the
+  page for a popup opened from a notes icon beside Settings (see Notes) and modals become
   bottom sheets. The wallpaper paints on a fixed `body::before` layer
   (`--bg-image`) so it stays put while the stacked page scrolls.
   - **Touch screens** (`hover: none`): no hover edit/remove buttons and no
@@ -142,6 +143,15 @@ Link, Settings). The page is a single full-viewport column.
     caret. Title = `<h2>` in Instrument Serif 28px; Subheading = `<h3>` in the
     mono uppercase label style. Placeholder "Jot something down…" via
     `.is-empty::before`.
+  - **Phones (≤640px)** — the panel leaves the page (`.side-col` becomes
+    `display: contents` and the panel is hidden) and opens as a popup from a
+    notes icon beside Settings: fixed 12px in from every edge, near-solid
+    background, over a dimmed page. The viewport meta's
+    `interactive-widget=resizes-content` keeps its bottom edge above the
+    on-screen keyboard. Only the × in its head or a tap on the dimmed page
+    closes it, and a tap counts as outside only if it began there, so typing,
+    Enter, toolbar taps and a text selection dragged past the edge never do.
+    Closing saves straight away.
 
 - **Rain radar** — glass card above the notes in the right column (same
   `--card-bg` / `--card-border` / blur as the notes, radius 16px, no header or
@@ -206,6 +216,12 @@ Link, Settings). The page is a single full-viewport column.
     Frames play at 333ms each with a 1.8s hold on the newest.
   - All of it is set in the `RADAR` constant in `home.js` (radar id, host,
     frame count, timings). Shows "Radar unavailable" if nothing loads.
+  - **Phones (≤640px):** `placeRadar()` moves the card (not a copy) into
+    `#clock-row` beside the clock, under the greeting: a square filling the
+    row's free width (max 220px) that shows only the scan time. A tap
+    enlarges it, centred over a dimmed page with all its controls; a tap on
+    it, the scrim or Esc closes it. Wider screens move it back to the top of
+    the right-hand column.
   - The map is square but capped at `45vh` tall (layers letterbox) so the notes
     keep at least 220px on short screens.
 
