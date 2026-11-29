@@ -1087,6 +1087,7 @@ body::before {
 }
 .field input[type="text"],
 .field input[type="url"],
+.field input[type="password"],
 .field select {
   width: 100%;
   font-family: var(--sans);
@@ -1264,6 +1265,11 @@ body::before {
 .place-find { display: flex; gap: 8px; margin-top: 8px; }
 .place-find input { flex: 1; min-width: 0; }
 .place-find .btn { padding-top: 0; padding-bottom: 0; }
+/* cloud sync: connection fields, status line, buttons */
+.sync-fields { display: grid; gap: 8px; margin-top: 10px; }
+.sync-status.is-error { color: #b4231f; }
+.sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sync-actions:empty { display: none; }
 .place-results { display: grid; gap: 2px; margin-top: 6px; }
 .place-results:empty { display: none; }
 .place-results .hint { margin: 2px 0 0; }
@@ -1455,6 +1461,7 @@ body::before {
   .radar-ticks button { height: 30px; padding: 13px 0; }
   .field input[type="text"],
   .field input[type="url"],
+  .field input[type="password"],
   .field select { font-size: 16px; }
   .bubble-edit { width: 38px; height: 38px; }
   .emoji-grid button { padding: 9px 0; font-size: 22px; }

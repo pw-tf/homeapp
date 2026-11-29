@@ -358,7 +358,8 @@ only swaps it in `onload` when `naturalWidth > 1`. Resolution order:
    `ICON_SET` constant in `home.js`.
 
 ## State Management
-All client-side, persisted to `localStorage`:
+`localStorage` is the instant copy; the permanent copy is in a Turso database
+(see **Cloud sync** below). Keys:
 - `nt_config` → `{ name, engine, appearance,
   bg:{mode,color,imageUrl,ditherBase,ditherScene}, weather:{enabled,unit},
   showRecent }`
@@ -373,6 +374,34 @@ All client-side, persisted to `localStorage`:
 - `nt_palette` → `{ v: 2, url, palette: { shadow, mid, high } }`, sampled from the image wallpaper for the radar
 - `nt_notes` → the notes editor's HTML (`""` when empty). "Reset everything"
   does not clear it.
+- `nt_sync` → `{ db, token, profile }`: the Turso connection (Settings → Cloud sync)
+- `nt_stamps` → `{ key: ms }`: when each synced key was last saved here
+
+### Cloud sync (Turso)
+Browsers can wipe `localStorage` (Vivaldi does), so `nt_config`, `nt_links`,
+`nt_recent`, `nt_place` and `nt_notes` are also kept in a Turso (hosted SQLite)
+database, through its HTTP API (`POST {db}/v2/pipeline`, bearer token), in one
+table created on first use:
+`kv (profile, key, value, updated, PRIMARY KEY (profile, key))`.
+- **Per browser:** each browser picks a profile name, and only its rows are read
+  or written.
+- **Newest wins:** every save goes through `store()`, which writes
+  `localStorage`, stamps the key with the time and pushes it about 1.5 s later
+  (or at once when the tab is hidden or closed). On load, and on returning to a
+  tab left open for over a minute, the page pulls its profile's rows; for each
+  key the side with the later stamp wins. A wiped browser has no stamps, so
+  everything comes back from the cloud. The weather waits for that first pull
+  (up to 4 s) so a wiped browser doesn't ask for a location the cloud already has.
+- **Reconnecting after a wipe:** "Copy start-page link" in Settings gives
+  `Home.html#db=…&token=…&profile=…`. Browsers never send the part after `#` to
+  the server. Set it as the browser's home or start page and a wiped browser
+  reconnects by itself. The page takes the fragment out of the address bar
+  once read. The link holds the token, so treat it like a password.
+- **Setup:** in the Turso dashboard, open the database, copy its URL
+  (`libsql://…turso.io`) and create a read & write token for it with no
+  expiry. Paste both into Settings → Cloud sync, add a profile name, and Connect.
+- The page also calls `navigator.storage.persist()` to ask the browser to keep
+  its storage.
 
 Weather: the place in `nt_place` →
 `api.open-meteo.com/v1/forecast?...current=temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m`
