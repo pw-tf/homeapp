@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Reddit Comment Lock",
+  "version": "1.0.0",
+  "description": "Hides comments on www.reddit.com until you enter your PIN.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.reddit.com/*"],
+      "js": ["reddit-comment-lock.user.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
