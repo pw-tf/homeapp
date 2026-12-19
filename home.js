@@ -1687,6 +1687,35 @@
     if (scrim) scrim.remove();
   }
 
+  /* ----- schedule (the scheduler app, framed in a popup) ---------------- */
+  // Its own repo and GitHub Pages site (pw-tf/scheduler), so its releases show
+  // up here by themselves. Loaded on first open and kept after closing, so a
+  // half-written entry survives a stray click outside.
+  const SCHEDULE_URL = "https://pw-tf.github.io/scheduler/";
+  function openSchedule() {
+    const frame = $("#schedule-frame");
+    $("#schedule").showModal();
+    if (!frame.src) { frame.src = SCHEDULE_URL; return; }
+    // reopened: the scheduler refreshes its entries on visibilitychange. Only
+    // reachable on the same origin (the live site); elsewhere, reload it.
+    try { frame.contentDocument.dispatchEvent(new Event("visibilitychange")); }
+    catch (e) { frame.src = SCHEDULE_URL; }
+  }
+  function initSchedule() {
+    const dialog = $("#schedule"), frame = $("#schedule-frame");
+    $("#schedule-btn").addEventListener("click", openSchedule);
+    $("#schedule-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); }); // the backdrop
+    // Esc pressed inside the frame never reaches this page: listen in there
+    // too, leaving it alone while the scheduler has a dialog of its own open
+    frame.addEventListener("load", () => {
+      try {
+        const doc = frame.contentDocument;
+        doc.addEventListener("keydown", (e) => { if (e.key === "Escape" && !doc.querySelector("dialog[open]")) dialog.close(); });
+      } catch (e) {}
+    });
+  }
+
   /* ----- weather (open-meteo + geolocation, graceful) ------------------- */
   function weatherGlyph(code) {
     // grouped WMO codes → simple sun/cloud/rain/snow glyph + label
@@ -2003,8 +2032,8 @@
       if (!r.ok) return;
       const live = (/<meta name="app-version" content="([^"]+)"/.exec(await r.text()) || [])[1];
       if (!live || live === APP_VERSION) return;
-      // never mid-task: typing notes, a dialog open
-      if (notesOpen() || document.activeElement === notesEd || $("#overlay")) return;
+      // never mid-task: typing notes, a dialog or the schedule open
+      if (notesOpen() || document.activeElement === notesEd || $("#overlay") || $("#schedule").open) return;
       // once per release, so a slow CDN can't cause a reload loop
       try { if (sessionStorage.getItem("nt_reloaded_for") === live) return; sessionStorage.setItem("nt_reloaded_for", live); } catch (e) { return; }
       flushNotes();
@@ -2019,6 +2048,7 @@
   const PLUS   = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
   const GEAR   = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
   const NOTEPAD = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3h-8A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-12Z"/><path d="M14 3v5h5"/><line x1="8.5" y1="13" x2="15.5" y2="13"/><line x1="8.5" y1="17" x2="13" y2="17"/></svg>`;
+  const CALENDAR = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3.5 10h17"/></svg>`;
   const MAG    = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>`;
   const CHEV   = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.7"><polyline points="6 9 12 15 18 9"/></svg>`;
   const FOLDER = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z"/></svg>`;
@@ -2058,12 +2088,15 @@
     $("#engine-chev").innerHTML = CHEV;
     $("#settings-btn").innerHTML = GEAR;
     $("#notes-btn").innerHTML = NOTEPAD;
+    $("#schedule-btn").innerHTML = CALENDAR;
+    $("#schedule-close").innerHTML = XICON;
     $("#notes-close").innerHTML = XICON;
 
     renderAll();
     initDither();
     initNotes();
     initRadar();
+    initSchedule();
 
     // clock ticking
     setInterval(renderClock, 1000);
