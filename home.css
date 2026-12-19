@@ -1378,6 +1378,36 @@ body::before {
   margin: 20px 0;
 }
 
+/* ----- schedule popup: the scheduler app in a frame ---------------------- */
+.schedule {
+  width: min(1240px, calc(100vw - 40px));
+  height: min(880px, calc(100dvh - 40px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #fbf9f4;
+  color: var(--ink);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3);
+}
+[data-theme="dark"] .schedule { background: #1e1e20; }
+.schedule[open] { display: flex; flex-direction: column; animation: sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.schedule::backdrop {
+  background: rgba(20, 18, 14, 0.42);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: overlay-in 0.18s ease;
+}
+.schedule-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 18px; }
+/* color-scheme is what the framed page sees as the device's light/dark
+   setting, so the scheduler matches this page unless it has its own theme set */
+.schedule iframe { flex: 1; min-height: 0; width: 100%; border: 0; color-scheme: light; }
+[data-theme="dark"] .schedule iframe { color-scheme: dark; }
+html:has(.schedule[open]) { overflow: hidden; }
+
 /* ----- responsive ------------------------------------------------------- */
 /* narrow windows: radar + notes drop below the links, notes at a fixed height */
 @media (max-width: 960px) {
@@ -1390,7 +1420,7 @@ body::before {
 /* phones */
 @media (max-width: 640px) {
   .masthead { padding: max(16px, env(safe-area-inset-top)) 0 14px; flex-wrap: nowrap; }
-  .masthead .right { gap: 10px; }
+  .masthead .right { gap: 4px; }
   .masthead > .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .weather-label { display: none; }
 
@@ -1495,6 +1525,15 @@ body::before {
   .notes.open .notes-close { display: inline-flex; flex: none; }
   .notes.open .notes-editor { overscroll-behavior: contain; }
   html.notes-popup, html.notes-popup body { overflow: hidden; }
+
+  /* schedule: 12px in from every edge, like the notes */
+  .schedule {
+    width: auto;
+    height: auto;
+    inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    margin: 0;
+    border-radius: 16px;
+  }
 
   /* modals become bottom sheets */
   .overlay { align-items: flex-end; padding: 0; }

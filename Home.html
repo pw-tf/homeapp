@@ -6,11 +6,11 @@
 <title>New Tab</title>
 <!-- the release: bump it (here and on home.css / home.js below) with every change,
      so browsers fetch the new files and open pages reload themselves -->
-<meta name="app-version" content="2026.11.29.2" />
+<meta name="app-version" content="2026.12.19.1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="home.css?v=2026.11.29.2" />
+<link rel="stylesheet" href="home.css?v=2026.12.19.1" />
 </head>
 <body>
   <!-- dither background: a low-res canvas over the wallpaper, under the page -->
@@ -24,6 +24,7 @@
         <div class="weather" id="weather"></div>
         <!-- phones: notes open as a popup from here (home.js) -->
         <button class="icon-btn notes-btn" id="notes-btn" type="button" title="Notes" aria-label="Notes" aria-controls="notes" aria-expanded="false"></button>
+        <button class="icon-btn" id="schedule-btn" type="button" title="Schedule" aria-label="Schedule" aria-haspopup="dialog"></button>
         <button class="icon-btn" id="settings-btn" type="button" title="Settings" aria-label="Settings"></button>
       </div>
     </header>
@@ -135,6 +136,15 @@
     </div>
   </div>
 
-  <script src="home.js?v=2026.11.29.2"></script>
+  <!-- schedule: the separate scheduler app in a popup; home.js loads it on first open -->
+  <dialog class="schedule" id="schedule" aria-labelledby="schedule-title">
+    <div class="schedule-head">
+      <span class="label" id="schedule-title">Schedule</span>
+      <button class="icon-btn" id="schedule-close" type="button" title="Close" aria-label="Close schedule"></button>
+    </div>
+    <iframe id="schedule-frame" title="Schedule" allow="clipboard-write"></iframe>
+  </dialog>
+
+  <script src="home.js?v=2026.12.19.1"></script>
 </body>
 </html>

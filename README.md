@@ -153,6 +153,18 @@ Link, Settings). The page is a single full-viewport column.
     Enter, toolbar taps and a text selection dragged past the edge never do.
     Closing saves straight away.
 
+- **Schedule** — a calendar icon beside Settings (all screen sizes) opens the
+  scheduler app (`pw-tf/scheduler`, its own GitHub Pages site) in a native
+  `<dialog>`: up to 1240×880 and centred, or 12px in from every edge on
+  phones. It is an `<iframe>` of the live site (`SCHEDULE_URL` in `home.js`),
+  so scheduler releases need no change here. It loads on first open, stays
+  loaded when closed (a half-written entry survives) and refreshes its entries
+  on reopening. Closes on ×, Esc or a click on the dimmed page. The frame's
+  `color-scheme` follows this page's theme, which the scheduler picks up when
+  its own theme is "Follow device". Both sites share the `pw-tf.github.io`
+  origin, so the scheduler's sign-in (`token`, `name`, `mode` in
+  `localStorage`) is the same in the popup as on its own page.
+
 - **Rain radar** — glass card above the notes in the right column (same
   `--card-bg` / `--card-border` / blur as the notes, radius 16px, no header or
   footer). Shows the BoM **Darwin (IDR634, 64 km)** loop: the sea is keyed
